@@ -63,8 +63,6 @@ eval/runs/*.json
 # Integration tests (user-specific LLM config)
 tests/integration/config.yaml
 
-# Beads issue tracker
-.beads/
 
 # Local-only tools and scratch (kept out of repo by convention)
 .local/
