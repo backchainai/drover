@@ -17,7 +17,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed architecture, code style, an
 - Use `uv add <package>` (or `uv add --optional dev <package>`) to introduce new dependencies — this updates `pyproject.toml` and `uv.lock` together
 
 ### Python Version
-- Use Python 3.14.x (pinned in `pyproject.toml`)
+- Use Python 3.14.x (pinned in `.python-version`; `pyproject.toml` requires `>=3.14`)
 - Check version: `uv run python --version`
 
 ### Before Running Any Python Code
@@ -38,6 +38,7 @@ src/drover/
 ├── classifier.py       # LLM-based DocumentClassifier (uses structured output)
 ├── path_builder.py     # PathBuilder - generates organized paths
 ├── models.py           # Data models (RawClassification, ClassificationResult)
+├── dates.py            # Classification date normalization (YYYYMMDD / 00000000 sentinel)
 ├── service.py          # High-level service orchestration
 ├── metrics.py          # Classification metrics tracking (incl. cache metrics)
 ├── sampling.py         # Page sampling strategies
@@ -143,7 +144,7 @@ uv run bandit -r src/ -f json --severity-level medium --confidence-level medium 
 The `date` field on `RawClassification` and `ClassificationResult` carries a `mode="before"` normalizing validator that routes through `drover.dates.normalize_classification_date`. The model boundary always returns either a real `YYYYMMDD` calendar date (ASCII digits, leap-aware) or the `"00000000"` no-date sentinel; partial-zero components, impossible days, and non-ASCII digit characters collapse to the sentinel. Ground-truth entries (`evaluation.GroundTruthEntry.date`) reject the same set with a raising validator instead, so authored data fails at load.
 
 ### Configuration (`config.py`)
-Precedence: CLI options > config file > environment (DROVER_*) > defaults
+Precedence: CLI options > environment (DROVER_*) > config file > defaults
 
 Config locations: `drover.yaml`, `~/.config/drover/config.yaml`
 
@@ -198,7 +199,7 @@ def test_parse_response_direct_json() -> None:
 
 4. **Taxonomy modes:** `strict` rejects unknown values; `fallback` maps to "other" category
 
-5. **Config precedence:** CLI > config file > environment > defaults
+5. **Config precedence:** CLI > environment > config file > defaults (env is deep-merged over the file in `DroverConfig.load()`)
 
 6. **Async:** ClassificationService is async. Use `pytest-asyncio` for tests.
 
@@ -212,18 +213,18 @@ def test_parse_response_direct_json() -> None:
 
 11. **ADRs:** Architectural decisions are documented in `docs/adr/`. ADR-004 standardized on the local LLM (Ollama gemma4) as the primary local path. ADR-005 sets Docling with full-page OCR as the default PDF loader; ADR-006 supersedes the ADR-005 fallback path and makes Docling the sole loader (the `unstructured` backend was removed, the `--loader` flag is gone, and `_SUPPORTED_EXTENSIONS` was reduced to Docling's officially-supported set). First-time Docling setup requires `uv sync --extra docling` and `uv run docling-tools models download`.
 
-    **Taxonomy (Round 4):** Canonical doctypes are plural (LCGFT genre/form alignment): folders use the plural (`receipts/`, `invoices/`, `agreements/`); filenames use the singular instance form (`receipt-...pdf`). `BaseTaxonomy.singular_form()` and `HouseholdTaxonomy.DOCTYPE_SINGULAR` mediate the split, applied by `PathBuilder` before the naming policy formats the filename. Cross-references to LCGFT and schema.org live in `docs/taxonomy/external-mapping.md`; design rationale in `docs/taxonomy/design-rationale.md`. The form-vs-subject structural rule (categories name subjects, doctypes name forms) is enforced by `tests/test_taxonomy.py::test_no_canonical_category_is_also_canonical_doctype`.
+12. **Taxonomy (Round 4):** Canonical doctypes are plural (LCGFT genre/form alignment): folders use the plural (`receipts/`, `invoices/`, `agreements/`); filenames use the singular instance form (`receipt-...pdf`). `BaseTaxonomy.singular_form()` and `HouseholdTaxonomy.DOCTYPE_SINGULAR` mediate the split, applied by `PathBuilder` before the naming policy formats the filename. Cross-references to LCGFT and schema.org live in `docs/taxonomy/external-mapping.md`; design rationale in `docs/taxonomy/design-rationale.md`. The form-vs-subject structural rule (categories name subjects, doctypes name forms) is enforced by `tests/test_taxonomy.py::test_no_canonical_category_is_also_canonical_doctype`.
 
-    **Entity field (ADR-007):** `RawClassification` and `ClassificationResult` carry an optional `entity` field for the principal named entity (pet, patient, performer, account-holder, brand). The NARA filename pattern is `{doctype}-{vendor}-{subject}-{entity}-{YYYYMMDD}.{ext}`; the slot is dropped when empty, when the normalized entity equals the normalized vendor, when the domain is in `naming_redact_entity_in_domains` (default `["medical"]`), or when the user passes `--no-entity` to `drover organize`. See ADR-007.
+13. **Entity field (ADR-007):** `RawClassification` and `ClassificationResult` carry an optional `entity` field for the principal named entity (pet, patient, performer, account-holder, brand). The NARA filename pattern is `{doctype}-{vendor}-{subject}-{entity}-{YYYYMMDD}.{ext}`; the slot is dropped when empty, when the normalized entity equals the normalized vendor, when the domain is in `naming_redact_entity_in_domains` (default `["medical"]`), or when the user passes `--no-entity` to `drover organize`. See ADR-007.
 
-12. **Docling first-run failure signature:** If every doc errors with `Docling models not found at ~/.cache/docling/models`, run `uvx --from docling docling-tools models download` once. The error is actionable but easy to miss in batch eval logs.
+14. **Docling first-run failure signature:** If every doc errors with `Docling models not found at ~/.cache/docling/models`, run `uvx --from docling docling-tools models download` once. The error is actionable but easy to miss in batch eval logs.
 
     **OCR backend on macOS:** Docling auto-selects an OCR engine from what is installed. The `ocr-mac` extra installs `ocrmac` so Docling picks Apple Vision; without it, Docling falls back to `rapidocr` on the torch CPU backend, which is slower and uses Chinese-language model weights. `uv sync --all-extras` includes `ocr-mac`. The extra is gated on `sys_platform == 'darwin'`, so Linux/CI is unaffected via the marker.
 
     To verify the active backend, run classify with `--log-level debug` and look for Docling's `Auto OCR model selected ocrmac.` (or `... rapidocr ...` if the fallback is active). `logging.py`'s `quieted_loggers` floor is relative to the user-selected level — at DEBUG it allows INFO from `docling`/`docling_core`/`docling_ibm_models`, at VERBOSE/QUIET it floors them at WARNING.
 
-13. **Sandbox + Ollama:** The Bash sandbox blocks localhost (`127.0.0.1:11434`). Run any command that calls the Ollama provider with `dangerouslyDisableSandbox: true` (drover classify/evaluate, ollama list, etc.).
+15. **Sandbox + Ollama:** The Bash sandbox blocks localhost (`127.0.0.1:11434`). Run any command that calls the Ollama provider with `dangerouslyDisableSandbox: true` (drover classify/evaluate, ollama list, etc.).
 
-14. **Eval dashboard:** `eval/dashboard.html` and `eval/dashboard_data.json` are both regenerator-managed by `scripts/build_eval_dashboard.py`. After adding a run to `eval/runs/`, run the script; never edit either file by hand.
+16. **Eval dashboard:** `eval/dashboard.html` and `eval/dashboard_data.json` are both regenerator-managed by `scripts/build_eval_dashboard.py`. After adding a run to `eval/runs/`, run the script; never edit either file by hand.
 
-15. **Ollama structured output (gemma):** Use `with_structured_output(method="json_mode", include_raw=True)` for the Ollama provider. The default `json_schema` (constrained decoding) produces tool-call fallback on non-tool-trained models like gemma when prompts are long. `num_predict` is bumped to ≥ 3072 on the Ollama path for the same reason.
+17. **Ollama structured output (gemma):** Use `with_structured_output(method="json_mode", include_raw=True)` for the Ollama provider. The default `json_schema` (constrained decoding) produces tool-call fallback on non-tool-trained models like gemma when prompts are long. `num_predict` is bumped to ≥ 3072 on the Ollama path for the same reason.

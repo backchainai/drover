@@ -33,7 +33,7 @@ uv run python scripts/generate_eval_samples.py --count 30 --concurrency 5
 
 Regenerator for `eval/dashboard_data.json` and the inline data block in `eval/dashboard.html`. Idempotent: existing entries are preserved, new runs in `eval/runs/` are appended, runs are sorted chronologically. Strips per-document records before writing so the committed summary is PII-safe. Runs whose directory name starts with `baseline-` are tagged with `baseline: true` so the static chart can clip to runs at-or-after the most recent baseline.
 
-Per `CLAUDE.md` note 14, both `dashboard.html` and `dashboard_data.json` are regenerator-managed. Run this script after adding any run to `eval/runs/`. Never edit either file by hand.
+Per `CLAUDE.md` note 16, both `dashboard.html` and `dashboard_data.json` are regenerator-managed. Run this script after adding any run to `eval/runs/`. Never edit either file by hand.
 
 ```bash
 uv run python scripts/build_eval_dashboard.py
@@ -45,6 +45,23 @@ Regenerator for `eval/charts/accuracy-over-time.png`. Reads `eval/dashboard_data
 
 ```bash
 uv run python scripts/build_eval_charts.py
+```
+
+### `backfill_eval_subjects.py`
+
+One-shot backfill of content-based `subject` values into `eval/ground_truth/synthetic.jsonl`. Reads each row's PDF, asks Claude (`--ai-model`, default `claude-sonnet-4-6`; needs `ANTHROPIC_API_KEY`) for a 2-4 word content subject, and rewrites that row's `subject` in place. Comment lines and every other field are preserved. `--max-cost-usd` caps spend; the model must have a pricing entry.
+
+```bash
+uv run --with pypdf python scripts/backfill_eval_subjects.py --dry-run
+uv run --with pypdf python scripts/backfill_eval_subjects.py --max-cost-usd 3
+```
+
+### `label_entity_ground_truth.py`
+
+One-shot labeller for the synthetic ground-truth `entity` column (ADR-007). Applies the hand-curated `ENTITY_LABELS` map to `eval/ground_truth/synthetic.jsonl` in place, preserving comment lines and ordering. Rows absent from the map get no `entity` key and are skipped by the entity-accuracy metric. Edit `ENTITY_LABELS` to add or change labels; the script takes no arguments.
+
+```bash
+uv run python scripts/label_entity_ground_truth.py
 ```
 
 ## Taxonomy analysis

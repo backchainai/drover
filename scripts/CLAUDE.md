@@ -6,13 +6,13 @@ For human-readable descriptions of each script and example invocations, see `REA
 
 - Always use `uv run python scripts/<name>.py`. Never plain `python`, never `pip`. The repo's pinned environment lives in `.venv/` and is managed by `uv`.
 - Scripts add `src/` to `sys.path` at import time; do not refactor them into modules under `src/drover/` without a deliberate decision. They are intentionally outside the package surface.
-- The Bash sandbox blocks `127.0.0.1:11434`. Any script that reaches the local Ollama instance (`discover_taxonomy_terms.py`, `collect_classification_tuples.py`, `run_eval_experiments.py`) needs `dangerouslyDisableSandbox: true` per `CLAUDE.md` note 13.
+- The Bash sandbox blocks `127.0.0.1:11434`. Any script that reaches the local Ollama instance (`discover_taxonomy_terms.py`, `collect_classification_tuples.py`, `run_eval_experiments.py`) needs `dangerouslyDisableSandbox: true` per `CLAUDE.md` note 15.
 
 ## When editing scripts
 
 - Eval-metric scripts (currently `run_eval_experiments.py`, plus the `drover evaluate` CLI when it writes into `eval/runs/`) feed the dashboard. After a new accuracy-keyed run lands in `eval/runs/`, run `scripts/build_eval_dashboard.py` to keep `eval/dashboard.html` and `eval/dashboard_data.json` in sync.
 - Keep `README.md` in sync. New script: add a section under the appropriate group (Eval/benchmarking, Taxonomy analysis, Operational). Removed script: remove its section. Renamed script: rename the section heading.
-- `build_eval_dashboard.py` regenerates two managed files (`eval/dashboard.html`, `eval/dashboard_data.json`). Never hand-edit either file (`CLAUDE.md` note 14). Editing the regenerator's output schema requires updating `SCHEMA_VERSION`.
+- `build_eval_dashboard.py` regenerates two managed files (`eval/dashboard.html`, `eval/dashboard_data.json`). Never hand-edit either file (`CLAUDE.md` note 16). Editing the regenerator's output schema requires updating `SCHEMA_VERSION`.
 - `collect_classification_tuples.py` aggregates a corpus into PII-safe counts. Filenames, document text, and per-record vendor-date-tuple joins must never appear in the output. If you add a new field, verify it is a count or aggregate, not a per-document record.
 - `generate_eval_samples.py` writes to `eval/ground_truth/synthetic.jsonl`. That file is the eval ground truth; appending must preserve the form-vs-subject taxonomy rule (categories are subjects, doctypes are forms) and produce canonical pairs that satisfy `taxonomy.categories_for_domain(domain)`.
 
