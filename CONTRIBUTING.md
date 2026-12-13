@@ -215,7 +215,7 @@ class ClassificationErrorResult:
 Configuration uses Pydantic models with this precedence:
 
 ```
-CLI options > config file > environment (DROVER_*) > defaults
+CLI options > environment (DROVER_*) > config file > defaults
 ```
 
 Config locations searched:
